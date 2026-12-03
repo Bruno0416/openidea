@@ -25,6 +25,8 @@ export interface IconThemeChoiceOption {
   name: string;
   /** An icon of the theme (`iconDefinitions` id) shown on its settings page. */
   icon?: string;
+  /** Groups this option turns on. */
+  groups?: string[];
   overrides: Record<string, string>;
 }
 
@@ -72,10 +74,29 @@ const MAX_CACHED = 5000;
 
 const normalizePath = (path: string | null | undefined) => (path ? path.replace(/\\/g, "/") : null);
 
+function selectedOption(choice: IconThemeChoice, options: FileIconThemeOptions) {
+  const picked = options.choices?.[choice.id];
+  return choice.options.find((o) => o.id === picked) ?? choice.options.find((o) => o.id === choice.default);
+}
+
+/**
+ * The state of every group a choice lists: on while the choice's selected option lists it. Such a
+ * group ignores its own default and any stored per-group value.
+ */
+function ownedGroups(map: IconThemeMap, options: FileIconThemeOptions): Map<string, boolean> {
+  const owned = new Map<string, boolean>();
+  for (const choice of map.choices ?? []) {
+    const on = selectedOption(choice, options)?.groups ?? [];
+    for (const option of choice.options) for (const group of option.groups ?? []) owned.set(group, on.includes(group));
+  }
+  return owned;
+}
+
 function compile(map: IconThemeMap, target: IconThemePattern["target"], options: FileIconThemeOptions) {
+  const owned = ownedGroups(map, options);
   const enabled = (group: string | null) => {
     if (!group) return true;
-    return options.groups?.[group] ?? map.groups?.find((g) => g.id === group)?.enabled ?? true;
+    return owned.get(group) ?? options.groups?.[group] ?? map.groups?.find((g) => g.id === group)?.enabled ?? true;
   };
   const compiled: Compiled[] = [];
   (map.patterns ?? []).forEach((p, order) => {
@@ -95,14 +116,7 @@ function compile(map: IconThemeMap, target: IconThemePattern["target"], options:
 }
 
 function chosenOverrides(map: IconThemeMap, options: FileIconThemeOptions): Record<string, string> {
-  return Object.assign(
-    {},
-    ...(map.choices ?? []).map((c) => {
-      const picked = options.choices?.[c.id];
-      const option = c.options.find((o) => o.id === picked) ?? c.options.find((o) => o.id === c.default);
-      return option?.overrides ?? {};
-    }),
-  );
+  return Object.assign({}, ...(map.choices ?? []).map((c) => selectedOption(c, options)?.overrides ?? {}));
 }
 
 function cached(resolve: (fileName: string, path: string | null) => string | null) {

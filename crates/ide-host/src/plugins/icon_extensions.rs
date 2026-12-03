@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 const MAX_GROUPS: usize = 64;
-const MAX_CHOICES: usize = 16;
+const MAX_CHOICES: usize = 64;
 const MAX_CHOICE_OPTIONS: usize = 16;
 const MAX_NAME_LEN: usize = 255;
 pub(super) const DARK_SUFFIX: &str = "_dark";
@@ -90,6 +90,10 @@ pub(super) struct ChoiceOption {
     /// An icon of the theme shown next to the option on the settings page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) icon: Option<String>,
+    /// Groups this option turns on. A group listed by a choice is owned by it: it is on exactly
+    /// while a selected option lists it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    groups: Vec<String>,
     #[serde(default)]
     overrides: BTreeMap<String, String>,
 }
@@ -144,8 +148,14 @@ fn check_unique<'a>(ids: impl Iterator<Item = &'a String>, what: &str) -> Result
 
 impl Extensions {
     pub(super) fn mappings(&self) -> usize {
-        let chosen: usize = self.choices.iter().flat_map(|c| &c.options).map(|o| o.overrides.len()).sum();
+        let chosen: usize =
+            self.choices.iter().flat_map(|c| &c.options).map(|o| o.overrides.len() + o.groups.len()).sum();
         self.patterns.len() + self.overrides.len() + chosen
+    }
+
+    /// The groups some choice lists: their state follows that choice, not the group's own setting.
+    pub(super) fn owned_groups(&self) -> BTreeSet<&str> {
+        self.choices.iter().flat_map(|c| &c.options).flat_map(|o| &o.groups).map(String::as_str).collect()
     }
 
     pub(super) fn validate(&self, check_ref: &dyn Fn(&str, &str) -> Result<(), String>) -> Result<(), String> {
@@ -184,6 +194,7 @@ impl Extensions {
         if self.groups.len() > MAX_GROUPS || self.choices.len() > MAX_CHOICES {
             return Err(format!("too many groups or choices (max {MAX_GROUPS} and {MAX_CHOICES})"));
         }
+        let mut owners: BTreeMap<&str, &str> = BTreeMap::new();
         for g in &self.groups {
             check_named(&g.id, &g.name, "group")?;
         }
@@ -196,6 +207,20 @@ impl Extensions {
             }
             for option in &choice.options {
                 check_named(&option.id, &option.name, "choice option")?;
+                check_unique(option.groups.iter(), "group in a choice option")?;
+                for group in &option.groups {
+                    if !self.groups.iter().any(|g| &g.id == group) {
+                        return Err(format!("choice {:?} option {:?}: unknown group {group:?}", choice.id, option.id));
+                    }
+                    if let Some(other) = owners.insert(group, &choice.id)
+                        && other != choice.id
+                    {
+                        return Err(format!(
+                            "group {group:?} is listed by choices {other:?} and {:?}; a group belongs to one choice",
+                            choice.id
+                        ));
+                    }
+                }
             }
             check_unique(choice.options.iter().map(|o| &o.id), "choice option")?;
             if !choice.options.iter().any(|o| o.id == choice.default) {
