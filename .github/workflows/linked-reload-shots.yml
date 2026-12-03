@@ -108,11 +108,12 @@ jobs:
           mkdir -p "$XDG_CONFIG_HOME/$id" "$XDG_DATA_HOME/$id/plugins"
           cp "$XDG_CONFIG_HOME/ai.l0ng.openidea/settings.toml" "$XDG_CONFIG_HOME/$id/settings.toml"
           cp "$XDG_DATA_HOME/ai.l0ng.openidea/plugins/links.json" "$XDG_DATA_HOME/$id/plugins/links.json"
+          printf '{"projects":["%s"],"locations":[],"restricted":[]}\n' "$DEMO" > "$XDG_DATA_HOME/$id/project-trust.json"
           dbus-launch --exit-with-session ./target/debug/openidea "$DEMO" > shots/app-${{ matrix.label }}.log 2>&1 &
           app=$!
           # Let the window open, the plugins load and the theme apply.
           sleep 60
-          xwininfo -root -tree | grep -i openidea || true
+          xwininfo -root -tree > shots/windows.txt 2>&1 || true
           import -window root shots/${{ matrix.label }}-1-start.png
           # What a palette generator does: rewrite the theme file (temp file + rename).
           sed -i \
