@@ -84,6 +84,7 @@ pub(super) struct Group {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct ChoiceOption {
     pub(super) id: String,
     pub(super) name: String,
@@ -94,8 +95,24 @@ pub(super) struct ChoiceOption {
     /// while a selected option lists it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     groups: Vec<String>,
+    /// Replaces the theme's `folder` icon while this option is selected. Only one choice of a
+    /// theme may set `folder`, `folderExpanded` or `folderOpen`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    folder: Option<String>,
+    /// Replaces the theme's `folderExpanded` icon while this option is selected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    folder_expanded: Option<String>,
+    /// Replaces the theme's `folderOpen` icon while this option is selected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    folder_open: Option<String>,
     #[serde(default)]
     overrides: BTreeMap<String, String>,
+}
+
+impl ChoiceOption {
+    fn folder_icons(&self) -> impl Iterator<Item = &String> {
+        [&self.folder, &self.folder_expanded, &self.folder_open].into_iter().flatten()
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -184,6 +201,9 @@ impl Extensions {
                 if let Some(icon) = &option.icon {
                     check_ref(icon, "choices")?;
                 }
+                for icon in option.folder_icons() {
+                    check_ref(icon, "choices")?;
+                }
                 check_overrides(&option.overrides, check_ref, "choices")?;
             }
         }
@@ -195,6 +215,7 @@ impl Extensions {
             return Err(format!("too many groups or choices (max {MAX_GROUPS} and {MAX_CHOICES})"));
         }
         let mut owners: BTreeMap<&str, &str> = BTreeMap::new();
+        let mut folder_choice: Option<&str> = None;
         for g in &self.groups {
             check_named(&g.id, &g.name, "group")?;
         }
@@ -207,6 +228,15 @@ impl Extensions {
             }
             for option in &choice.options {
                 check_named(&option.id, &option.name, "choice option")?;
+                if option.folder_icons().next().is_some()
+                    && let Some(other) = folder_choice.replace(&choice.id)
+                    && other != choice.id
+                {
+                    return Err(format!(
+                        "choices {other:?} and {:?} both set folder icons; only one choice may set folder, folderExpanded or folderOpen",
+                        choice.id
+                    ));
+                }
                 check_unique(option.groups.iter(), "group in a choice option")?;
                 for group in &option.groups {
                     if !self.groups.iter().any(|g| &g.id == group) {

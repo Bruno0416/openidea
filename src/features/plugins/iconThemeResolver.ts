@@ -27,6 +27,10 @@ export interface IconThemeChoiceOption {
   icon?: string;
   /** Groups this option turns on. */
   groups?: string[];
+  /** Replace the theme's `folder`, `folderExpanded` and `folderOpen` icons while this option is selected. */
+  folder?: string;
+  folderExpanded?: string;
+  folderOpen?: string;
   overrides: Record<string, string>;
 }
 
@@ -119,6 +123,22 @@ function chosenOverrides(map: IconThemeMap, options: FileIconThemeOptions): Reco
   return Object.assign({}, ...(map.choices ?? []).map((c) => selectedOption(c, options)?.overrides ?? {}));
 }
 
+/**
+ * The generic folder icons: the theme's own, each replaced by the selected option of the choice
+ * that sets it (a theme has at most one such choice). Keys the option omits keep the theme's value.
+ */
+function folderIcons(map: IconThemeMap, options: FileIconThemeOptions) {
+  const icons = { folder: map.folder, folderExpanded: map.folderExpanded, folderOpen: map.folderOpen };
+  for (const choice of map.choices ?? []) {
+    const option = selectedOption(choice, options);
+    if (!option) continue;
+    for (const key of ["folder", "folderExpanded", "folderOpen"] as const) {
+      if (option[key]) icons[key] = option[key];
+    }
+  }
+  return icons;
+}
+
 function cached(resolve: (fileName: string, path: string | null) => string | null) {
   const cache = new Map<string, string | null>();
   return (fileName: string, path: string | null) => {
@@ -143,6 +163,7 @@ export function iconResolver(
   const files = compile(map, "file", options);
   const folders = compile(map, "folder", options);
   const chosen = chosenOverrides(map, options);
+  const generic = folderIcons(map, options);
   const overrides = map.overrides ?? {};
   const roles = new Set(map.roleFolderNames ?? []);
   const replaced = (name: string) => {
@@ -184,8 +205,8 @@ export function iconResolver(
       // Unmatched, a folder with a role shows the theme's icon for the role if it has one (the
       // caller draws it), and the theme's folder otherwise.
       if (role && (Object.hasOwn(chosen, role) || Object.hasOwn(overrides, role))) return null;
-      if (open && pick(map.folderOpen)) return pick(map.folderOpen);
-      return (expanded && pick(map.folderExpanded)) || pick(map.folder);
+      if (open && pick(generic.folderOpen)) return pick(generic.folderOpen);
+      return (expanded && pick(generic.folderExpanded)) || pick(generic.folder);
     },
     icon(name) {
       return pick(replaced(name));

@@ -911,6 +911,58 @@ mod tests {
         }
     }
 
+    const FOLDER_CHOICE: &str = r#","choices":[{"id":"default-folder","name":"Default folder","default":"plain","options":[
+            {"id":"plain","name":"Plain","icon":"folder"},
+            {"id":"src","name":"Src","folder":"folder-src","folderExpanded":"folder-src-open","folderOpen":"folder-src-open"},
+            {"id":"only","name":"Only","folder":"folder-src"}]}]"#;
+
+    #[test]
+    fn choice_options_set_the_default_folder_icons() {
+        let map = map_of(&load(&with(FOLDER_CHOICE)).unwrap());
+        let options = &map["choices"][0]["options"];
+        assert_eq!(options[1]["folder"], "folder-src");
+        assert_eq!(options[1]["folderExpanded"], "folder-src-open");
+        assert_eq!(options[1]["folderOpen"], "folder-src-open");
+        assert_eq!(options[2]["folder"], "folder-src");
+        for key in ["folder", "folderExpanded", "folderOpen"] {
+            assert!(options[0].get(key).is_none(), "{key} is only serialized when set");
+        }
+        assert!(options[2].get("folderExpanded").is_none());
+        assert!(options[2].get("folderOpen").is_none());
+    }
+
+    #[test]
+    fn choice_option_folder_icons_are_validated() {
+        let option = |key: &str| {
+            format!(
+                r#","choices":[{{"id":"c","name":"C","default":"x","options":[{{"id":"x","name":"X","{key}":"nope"}}]}}]"#
+            )
+        };
+        for key in ["folder", "folderExpanded", "folderOpen"] {
+            let err = load(&with(&option(key))).err().unwrap_or_else(|| panic!("accepted {key}"));
+            assert!(err.contains("unknown icon"), "{key}: {err}");
+        }
+    }
+
+    #[test]
+    fn only_one_choice_sets_folder_icons() {
+        let two = |a: &str, b: &str| {
+            format!(
+                r#","choices":[
+                {{"id":"c1","name":"C1","default":"x","options":[{{"id":"x","name":"X"{a}}}]}},
+                {{"id":"c2","name":"C2","default":"y","options":[{{"id":"y","name":"Y"{b}}}]}}]"#
+            )
+        };
+        let folder = r#","folder":"folder-src""#;
+        let expanded = r#","folderExpanded":"folder-src-open""#;
+        assert!(load(&with(&two(folder, ""))).is_ok());
+        assert!(load(&with(&two("", folder))).is_ok());
+        for (a, b) in [(folder, folder), (folder, expanded), (expanded, folder)] {
+            let err = load(&with(&two(a, b))).err().unwrap_or_else(|| panic!("accepted: {a} {b}"));
+            assert!(err.contains("only one choice") && err.contains("c1") && err.contains("c2"), "{err}");
+        }
+    }
+
     #[test]
     fn themes_without_extensions_keep_their_mapping() {
         let map = map_of(&load(&with("")).unwrap());

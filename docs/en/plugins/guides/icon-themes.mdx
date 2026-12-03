@@ -144,6 +144,13 @@ handlers, external references, `url()` or entities.
   group. Owned groups are not shown among the `groups` checkboxes. Every id must be a group of
   the theme; one group can be listed by several options of the same choice, but not by two
   different choices.
+- **`folder`, `folderExpanded` and `folderOpen` on a choice option** are `iconDefinitions` ids that
+  replace the theme's own top-level `folder`, `folderExpanded` and `folderOpen` (the generic
+  folder, the expanded one, and the one for folders holding open files with hollow folders)
+  while that option is selected. A key an option leaves out keeps the theme's value, so the
+  default option can set none. Named folders and folder patterns are not affected. Only one
+  choice of a theme may set these keys; an unknown id, or a second choice that sets them, is
+  refused.
 - **`icon`** (on a group, or on a choice option) is an `iconDefinitions` id of the same theme.
   The settings page shows it before the group's checkbox label, or next to the option in the
   choice's dropdown, so users can see what each pack or variant looks like. It appears even
@@ -190,6 +197,48 @@ handlers, external references, `url()` or entities.
 `Base` lists no group, so Kotlin files get their `fileExtensions` icon; `Alternative` turns on
 `alt-kotlin`, whose pattern wins. The two groups do not appear as checkboxes: the choice
 decides.
+
+### Pick the default folder icon
+
+```json
+{
+  "folder": "folder",
+  "folderExpanded": "folder-open",
+  "choices": [
+    {
+      "id": "default-folder",
+      "name": "Default folder",
+      "default": "plain",
+      "options": [
+        { "id": "plain", "name": "Plain", "icon": "folder" },
+        {
+          "id": "blue",
+          "name": "Blue",
+          "icon": "folder-blue",
+          "folder": "folder-blue",
+          "folderExpanded": "folder-blue-open"
+        },
+        {
+          "id": "green",
+          "name": "Green",
+          "icon": "folder-green",
+          "folder": "folder-green",
+          "folderExpanded": "folder-green-open"
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "title": "Folders",
+      "items": [{ "option": "choice", "choice": "default-folder", "presentation": "radio" }]
+    }
+  ]
+}
+```
+
+`Plain` sets no key, so folders keep the theme's `folder` and `folderExpanded`; `Blue` and
+`Green` replace both.
 
 ## A settings page
 
@@ -256,8 +305,8 @@ for `.dot` files. SVGs are sanitised like icon theme SVGs.
 ## Older IDEs
 
 `theme.json` is read strictly: an IDE that does not know a field refuses the theme file, and
-the theme does not load. `groups` on a choice option and `presentation` on a choice item are
-new, like `icon` on groups and options, so a theme that uses them loads only in an IDE release
+the theme does not load. `groups`, `folder`, `folderExpanded` and `folderOpen` on a choice
+option and `presentation` on a choice item are new, like `icon` on groups and options, so a theme that uses them loads only in an IDE release
 that includes them. `engines.openidea` does not enforce this for theme files: if the theme must
 also work in older IDEs, publish a second build without these fields (choices that only use
 `overrides`, and `groups` checkboxes). See [API versions and compatibility](/en/plugins/versioning).
