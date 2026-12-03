@@ -79,6 +79,12 @@ jobs:
           lastRunVersion = "${version%%-*}"
           confirmExit = false
           EOF
+          # A small project to open, so the shots show the IDE rather than the welcome window.
+          demo="$RUNNER_TEMP/demo"
+          mkdir -p "$demo/src"
+          cp README.md "$demo/README.md"
+          cp src/features/plugins/themeRuntime.ts "$demo/src/themeRuntime.ts"
+          echo "DEMO=$demo" >> "$GITHUB_ENV"
           echo "HOME_DIR=$home" >> "$GITHUB_ENV"
           echo "LINKED=$linked" >> "$GITHUB_ENV"
       - name: Run, edit the linked theme, capture
@@ -102,7 +108,7 @@ jobs:
           mkdir -p "$XDG_CONFIG_HOME/$id" "$XDG_DATA_HOME/$id/plugins"
           cp "$XDG_CONFIG_HOME/ai.l0ng.openidea/settings.toml" "$XDG_CONFIG_HOME/$id/settings.toml"
           cp "$XDG_DATA_HOME/ai.l0ng.openidea/plugins/links.json" "$XDG_DATA_HOME/$id/plugins/links.json"
-          dbus-launch --exit-with-session ./target/debug/openidea > shots/app-${{ matrix.label }}.log 2>&1 &
+          dbus-launch --exit-with-session ./target/debug/openidea "$DEMO" > shots/app-${{ matrix.label }}.log 2>&1 &
           app=$!
           # Let the window open, the plugins load and the theme apply.
           sleep 60
@@ -126,6 +132,12 @@ jobs:
           kill "$app" 2>/dev/null || true
           sleep 2
           grep -i 'plugin\|theme\|reload\|link' shots/app-${{ matrix.label }}.log | tail -40 || true
+          # Diagnostics: the profile as the app left it, and its own logs.
+          find "$HOME_DIR" -maxdepth 5 -not -path '*/WebKitCache*' -not -path '*/CacheStorage*' | sort > shots/profile-tree.txt
+          mkdir -p shots/profile
+          cp "$XDG_CONFIG_HOME/$id/settings.toml" shots/profile/ 2>/dev/null || true
+          cp -r "$XDG_DATA_HOME/$id/plugins" shots/profile/plugins 2>/dev/null || true
+          cp -r "$XDG_DATA_HOME/$id/logs" shots/profile/logs 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
