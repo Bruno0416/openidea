@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { folderKind, outputFolderKind } from "./folderKind";
 import { validateProjectStructure, type RootFolder } from "@/platform/languageSettings";
 import { directoryIconName } from "@/ui/folderPresentation";
+import { setFileIconTheme, type IconName } from "@/ui/icons";
+import { iconResolver } from "@/features/plugins/iconThemeResolver";
 const build = {
   modules: new Map([
     ["", "maven"],
@@ -102,5 +104,81 @@ describe("JVM folder presentation", () => {
         },
       }),
     ).toBe("folder");
+  });
+});
+
+describe("icon theme names for folders with a role", () => {
+  const themed = (icon: string) => `ext:t/${icon}`;
+  const NAMES = {
+    java: "folder-java",
+    example: "folder-example",
+    build: "folder-build",
+    app: "folder-app",
+    p: "folder-project",
+    docs: "folder-docs",
+  };
+  const useTheme = (roleFolderNames?: string[], folderNames: Record<string, string> = NAMES) =>
+    setFileIconTheme(
+      iconResolver(
+        { file: "file", folder: "folder", fileExtensions: {}, fileNames: {}, folderNames, roleFolderNames },
+        themed,
+        () => true,
+      ),
+    );
+  const icon = (path: string, excluded = false) =>
+    directoryIconName({ path: `/p/${path}`, root: "/p", roots, build, excluded });
+  const ROLE_FOLDERS: Array<[string, string, boolean, IconName, string]> = [
+    ["JVM package", "src/main/java/com/example", false, "package", "folder-example"],
+    ["source root", "src/main/java", false, "folder-source", "folder-java"],
+    ["excluded folder", "build", true, "folder-excluded", "folder-build"],
+    ["Gradle module", "app", false, "gradle-module", "folder-app"],
+  ];
+  afterEach(() => setFileIconTheme(null));
+
+  it.each(ROLE_FOLDERS)("%s: the themed name when its role is listed", (_label, path, excluded, role, named) => {
+    useTheme([role]);
+    expect(icon(path, excluded)).toBe(themed(named));
+  });
+
+  it.each(ROLE_FOLDERS)("%s: the role icon when its role is not listed", (_label, path, excluded, role) => {
+    useTheme(["folder-library"]);
+    expect(icon(path, excluded)).toBe(role);
+    useTheme([]);
+    expect(icon(path, excluded)).toBe(role);
+    useTheme(undefined);
+    expect(icon(path, excluded)).toBe(role);
+  });
+
+  it.each(ROLE_FOLDERS)("%s: the role icon when the name is unknown to the theme", (_label, path, excluded, role) => {
+    useTheme([role], { docs: "folder-docs" });
+    expect(icon(path, excluded)).toBe(role);
+  });
+
+  it("keeps the role icon of a module the theme lists but does not name", () => {
+    const modules = new Map([["lib", "gradle"]] as const);
+    useTheme(["gradle-module"]);
+    expect(directoryIconName({ path: "/p/lib", root: "/p", roots: [], build: { modules, spring: false } })).toBe(
+      "gradle-module",
+    );
+  });
+
+  it("names a build root with its project icon only when the theme lists it", () => {
+    useTheme(["maven-project"]);
+    expect(directoryIconName({ path: "/p", root: "/p", roots, build })).toBe(themed("folder-project"));
+    useTheme(["gradle-module"]);
+    expect(directoryIconName({ path: "/p", root: "/p", roots, build })).toBe("maven-project");
+  });
+
+  it("names plain folders whether or not roles are listed", () => {
+    useTheme(["package"]);
+    expect(icon("docs")).toBe(themed("folder-docs"));
+    useTheme(undefined);
+    expect(icon("docs")).toBe(themed("folder-docs"));
+    expect(icon("other")).toBe(themed("folder"));
+  });
+
+  it("falls back to the built-in role icons without an icon theme", () => {
+    expect(icon("src/main/java/com/example")).toBe("package");
+    expect(icon("docs")).toBe("folder");
   });
 });

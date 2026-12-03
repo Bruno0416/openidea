@@ -73,6 +73,22 @@ const MAP: IconThemeMap = {
 const resolve = (options = {}) => iconResolver(MAP, name, () => true, { hidden: HIDDEN, options });
 
 describe("icon theme resolver", () => {
+  it("names folders with a role only for the roles the theme lists", () => {
+    const theme = iconResolver({ ...MAP, roleFolderNames: ["package", "folder-source"] }, name, () => true, {
+      hidden: HIDDEN,
+      options: {},
+    });
+    expect(theme.folder("docs", false, false, "/p/docs", "package")).toBe(name("folder-docs"));
+    expect(theme.folder("src", true, false, "/p/src", "folder-source")).toBe(name("folder-src"));
+    // No name match: the role icon stays, never the theme's generic folder.
+    expect(theme.folder("other", true, false, "/p/other", "package")).toBeNull();
+    // A role the theme doesn't list keeps its icon, and so does every role without the key.
+    expect(theme.folder("docs", false, false, "/p/docs", "folder-excluded")).toBeNull();
+    expect(resolve().folder("docs", false, false, "/p/docs", "package")).toBeNull();
+    // Plain folders are unchanged.
+    expect(theme.folder("other", false)).toBe(name("folder"));
+  });
+
   it("matches patterns in order before names and extensions", () => {
     const theme = resolve();
     expect(theme.file("A.SPEC.ts")).toBe(name("test"));
@@ -140,5 +156,112 @@ describe("icon theme resolver", () => {
     };
     const theme = iconResolver(map, name, (n) => n !== name("missing"), { hidden: HIDDEN, options: {} });
     expect(theme.file("a.spec.ts")).toBe(name("ts"));
+  });
+});
+
+describe("icon theme resolver: folders with a role", () => {
+  const folderPattern = (pattern: string, icon: string, extra: Partial<IconThemePattern> = {}): IconThemePattern => ({
+    ...SPEC,
+    pattern,
+    icon,
+    target: "folder",
+    ...extra,
+  });
+  const ROLE_MAP: IconThemeMap = {
+    ...MAP,
+    roleFolderNames: ["package", "folder-source"],
+    patterns: [
+      folderPattern("^src$", "folder-src", { openIcon: "folder-src-open" }),
+      folderPattern("/db/changelog$", "folder-db", { path: true }),
+      folderPattern("^TESTS?$", "folder-tests", { ignoreCase: true }),
+      folderPattern("^angular$", "folder-angular", { group: "angular" }),
+    ],
+  };
+  const roleTheme = (options = {}, map: IconThemeMap = ROLE_MAP) =>
+    iconResolver(map, name, () => true, { hidden: HIDDEN, options });
+  const folder = (theme: ReturnType<typeof roleTheme>, folderName: string, role: string, path?: string, open = false) =>
+    theme.folder(folderName, false, open, path ?? `/p/${folderName}`, role);
+
+  it("applies folder patterns to listed roles, including path patterns and ignore case", () => {
+    const theme = roleTheme();
+    expect(folder(theme, "src", "folder-source")).toBe(name("folder-src"));
+    expect(folder(theme, "changelog", "package", "/p/db/changelog")).toBe(name("folder-db"));
+    expect(folder(theme, "changelog", "package", "/p/other/changelog")).toBeNull();
+    expect(folder(theme, "Test", "package")).toBe(name("folder-tests"));
+    expect(folder(theme, "tests", "folder-source")).toBe(name("folder-tests"));
+  });
+
+  it("matches folder patterns before folderNames, like plain folders", () => {
+    const map = { ...ROLE_MAP, folderNames: { src: "folder-docs" } };
+    expect(folder(roleTheme({}, map), "src", "package")).toBe(name("folder-src"));
+  });
+
+  it("matches folderNames case-insensitively for listed roles", () => {
+    const theme = roleTheme();
+    expect(folder(theme, "DOCS", "package")).toBe(name("folder-docs"));
+    expect(folder(theme, "Docs", "folder-source")).toBe(name("folder-docs"));
+  });
+
+  it("uses the pattern's open icon only for a folder holding an open file with hollow folders", () => {
+    expect(folder(roleTheme(), "src", "folder-source", undefined, true)).toBe(name("folder-src"));
+    const hollow = roleTheme({ hollowFolders: true });
+    expect(folder(hollow, "src", "folder-source", undefined, true)).toBe(name("folder-src-open"));
+    expect(folder(hollow, "src", "folder-source")).toBe(name("folder-src"));
+    // No open variant on a name match, and no generic open folder for a role: the role icon stays.
+    expect(folder(hollow, "docs", "package", undefined, true)).toBe(name("folder-docs"));
+    expect(folder(hollow, "other", "package", undefined, true)).toBeNull();
+  });
+
+  it("skips patterns of disabled groups, enabling them with the user's pack choice", () => {
+    expect(folder(roleTheme(), "angular", "package")).toBeNull();
+    expect(folder(roleTheme({ groups: { angular: true } }), "angular", "package")).toBe(name("folder-angular"));
+    expect(folder(roleTheme({ groups: { angular: true } }), "angular", "folder-excluded")).toBeNull();
+  });
+
+  it("returns null for roles the theme does not list, even when the name matches", () => {
+    const theme = roleTheme();
+    for (const role of ["folder-excluded", "folder-test", "gradle-module", "module"]) {
+      expect(folder(theme, "src", role)).toBeNull();
+      expect(folder(theme, "docs", role)).toBeNull();
+    }
+  });
+
+  it("treats an empty roleFolderNames like a theme without the key", () => {
+    const theme = roleTheme({}, { ...ROLE_MAP, roleFolderNames: [] });
+    expect(folder(theme, "src", "folder-source")).toBeNull();
+    expect(folder(theme, "docs", "package")).toBeNull();
+    expect(theme.folder("src", false)).toBe(name("folder-src"));
+    expect(theme.folder("other", false)).toBe(name("folder"));
+  });
+
+  it("keeps the role icon when a listed role has no matching name and the theme has no folderNames", () => {
+    const { folderNames: _, ...bare } = ROLE_MAP;
+    const theme = roleTheme({}, { ...bare, patterns: [] });
+    expect(folder(theme, "docs", "package")).toBeNull();
+    expect(theme.folder("docs", true, false, "/p/docs", "package")).toBeNull();
+    expect(theme.folder("docs", false)).toBe(name("folder"));
+  });
+
+  it("hides folder icons for listed roles only, leaving other roles to their role icon", () => {
+    const theme = roleTheme({ hideFolders: true });
+    expect(folder(theme, "src", "folder-source")).toBe(HIDDEN);
+    expect(folder(theme, "other", "package")).toBe(HIDDEN);
+    expect(folder(theme, "src", "folder-excluded")).toBeNull();
+    expect(theme.folder("src", false)).toBe(HIDDEN);
+    expect(
+      roleTheme({ hideFolders: true }, { ...ROLE_MAP, roleFolderNames: [] }).folder(
+        "src",
+        false,
+        false,
+        "/p/src",
+        "package",
+      ),
+    ).toBeNull();
+  });
+
+  it("skips theme icons that are missing, falling through to the next match", () => {
+    const theme = iconResolver(ROLE_MAP, name, (n) => n !== name("folder-src"), { hidden: HIDDEN, options: {} });
+    expect(folder(theme, "src", "folder-source")).toBeNull();
+    expect(folder(theme, "docs", "folder-source")).toBe(name("folder-docs"));
   });
 });
