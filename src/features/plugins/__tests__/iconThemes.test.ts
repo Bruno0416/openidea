@@ -67,7 +67,8 @@ describe("plugin icon themes", () => {
     expect(fileIconName("a.rs")).toBe("ext:p/t/file");
     expect(iconMarkup("chevron-right")).toContain("M0 0h16v16z");
     expect(themedFolderIconName("config", false, false, "/p/config", "package")).toBe("ext:p/t/test");
-    expect(themedFolderIconName("other", false, false, "/p/other", "package")).toBeNull();
+    // The theme does not override the role, so an unmatched folder of it gets the theme's folder.
+    expect(themedFolderIconName("other", false, false, "/p/other", "package")).toBe("ext:p/t/folder");
     expect(themedFolderIconName("config", false, false, "/p/config", "folder-source")).toBeNull();
 
     const revision = useFileIconRevision.getState();

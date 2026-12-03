@@ -1721,7 +1721,7 @@ it("marks file and folder symlinks with the link arrow, leaving real folders and
 describe("icon theme names for folders with a role", () => {
   const source = `${ROOT}/src/main/java`;
   const themed = (icon: string) => `ext:t/${icon}`;
-  const useTheme = (roleFolderNames?: string[]) =>
+  const useTheme = (roleFolderNames?: string[], overrides: Record<string, string> = {}) =>
     setFileIconTheme(
       iconResolver(
         {
@@ -1731,6 +1731,7 @@ describe("icon theme names for folders with a role", () => {
           fileNames: {},
           folderNames: { java: "folder-java", example: "folder-example", build: "folder-build", app: "folder-app" },
           roleFolderNames,
+          overrides,
         },
         themed,
         () => true,
@@ -1771,7 +1772,7 @@ describe("icon theme names for folders with a role", () => {
     return view;
   };
 
-  it("shows the themed name for every listed role and the role icon for the rest", async () => {
+  it("shows the themed name for every listed role and the role icon for unlisted roles", async () => {
     useTheme(["package", "folder-source", "folder-excluded"]);
     await rows(false);
     // The Gradle module is a role folder: it shows its role icon until the theme lists `gradle-module`.
@@ -1781,9 +1782,20 @@ describe("icon theme names for folders with a role", () => {
     expect(iconAt(source)).toBe(themed("folder-java"));
     expect(iconAt(`${ROOT}/build`)).toBe(themed("folder-build"));
     expect(iconAt(`${ROOT}/app`)).toBe(themed("folder-app"));
-    // A listed role whose folder name the theme does not know keeps the role icon; plain folders stay themed.
+    // A listed role whose folder name the theme does not know shows the theme's folder, like a plain one.
+    expect(iconAt(`${source}/com`)).toBe(themed("folder"));
+    expect(iconAt(`${ROOT}/docs`)).toBe(themed("folder"));
+  });
+
+  it("keeps the role icon of an unnamed folder when the theme overrides that role", async () => {
+    useTheme(["package", "folder-source"], { package: "custom-package" });
+    await rows(false);
+    await waitFor(() => expect(iconAt(`${source}/com/example`)).toBe(themed("folder-example")));
+    // `com` is unnamed: `package` is overridden by the theme, `folder-source` is not.
     expect(iconAt(`${source}/com`)).toBe("package");
     expect(iconAt(`${ROOT}/docs`)).toBe(themed("folder"));
+    useTheme(["package", "folder-source"], { "folder-source": "custom-source" });
+    await waitFor(() => expect(iconAt(`${source}/com`)).toBe(themed("folder")));
   });
 
   it.each([

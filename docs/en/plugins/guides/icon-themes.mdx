@@ -71,7 +71,7 @@ Matching:
   `ts`), then `file`.
 - Folders match by name, then `folder` / `folderExpanded`. Folders with a role (source
   root, package, excluded, module) keep their role icon, unless the theme lists the role in
-  `roleFolderNames` (below).
+  `roleFolderNames` (below), which makes them match by name too.
 - Names are case-insensitive.
 
 Limits: up to 5000 icons of at most 64 KiB each, and 20,000 mappings in all (patterns, overrides
@@ -126,11 +126,14 @@ handlers, external references, `url()` or entities.
   `folder-test-resources`, `folder-generated-source`, `folder-generated-test`,
   `folder-excluded`, `folder-compiled`, `folder-javadoc`, `folder-library`, `folder-github`,
   `package`, `module`, `gradle-project`, `gradle-module`, `maven-project` and `maven-module`, each at most once.
-  A folder of a listed role whose name matches nothing keeps its role icon (or the theme's
-  override of it). For example, in a Gradle Kotlin project `src/main/kotlin` is a source root
-  and `config` is a package. With `roleFolderNames` listing `folder-source` and `package`, and
-  `folderNames` set to `{ "kotlin": "folder-kotlin", "config": "folder-config" }`, both folders
-  show their named icons. A package such as `utils` with no entry keeps the package icon.
+  A folder of a listed role whose name matches nothing keeps its role icon only if the theme
+  overrides that role icon (in `overrides` or the selected `choices` option); otherwise it
+  shows the theme's `folder` (or `folderExpanded` / `folderOpen`), like a plain folder. For
+  example, in a Gradle Kotlin project `src/main/kotlin` is a source root and `config` is a
+  package. With `roleFolderNames` listing `folder-source` and `package`, and `folderNames`
+  set to `{ "kotlin": "folder-kotlin", "config": "folder-config" }`, both folders show their
+  named icons. A package such as `utils` with no entry shows the theme's folder, or the
+  theme's own package icon if `overrides` defines one for `package`.
 - **`groups`** are packs of patterns the user turns on or off; `enabled` is the default.
 - **`choices`** are variants the user picks one of; the chosen option's `overrides` win over
   the top-level `overrides`. A theme has up to 64 choices of up to 16 options each.

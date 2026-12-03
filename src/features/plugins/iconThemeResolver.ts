@@ -181,8 +181,9 @@ export function iconResolver(
       if (matched) return matched;
       const named = pick(map.folderNames?.[folderName.toLowerCase()]);
       if (named) return named;
-      // A folder with a role keeps its role icon unless its name matched.
-      if (role) return null;
+      // Unmatched, a folder with a role shows the theme's icon for the role if it has one (the
+      // caller draws it), and the theme's folder otherwise.
+      if (role && (Object.hasOwn(chosen, role) || Object.hasOwn(overrides, role))) return null;
       if (open && pick(map.folderOpen)) return pick(map.folderOpen);
       return (expanded && pick(map.folderExpanded)) || pick(map.folder);
     },

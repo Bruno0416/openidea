@@ -117,10 +117,14 @@ describe("icon theme names for folders with a role", () => {
     p: "folder-project",
     docs: "folder-docs",
   };
-  const useTheme = (roleFolderNames?: string[], folderNames: Record<string, string> = NAMES) =>
+  const useTheme = (
+    roleFolderNames?: string[],
+    folderNames: Record<string, string> = NAMES,
+    overrides: Record<string, string> = {},
+  ) =>
     setFileIconTheme(
       iconResolver(
-        { file: "file", folder: "folder", fileExtensions: {}, fileNames: {}, folderNames, roleFolderNames },
+        { file: "file", folder: "folder", fileExtensions: {}, fileNames: {}, folderNames, roleFolderNames, overrides },
         themed,
         () => true,
       ),
@@ -149,17 +153,30 @@ describe("icon theme names for folders with a role", () => {
     expect(icon(path, excluded)).toBe(role);
   });
 
-  it.each(ROLE_FOLDERS)("%s: the role icon when the name is unknown to the theme", (_label, path, excluded, role) => {
-    useTheme([role], { docs: "folder-docs" });
-    expect(icon(path, excluded)).toBe(role);
-  });
+  it.each(ROLE_FOLDERS)(
+    "%s: the theme's folder when the name is unknown and the theme has no icon for the role",
+    (_label, path, excluded, role) => {
+      useTheme([role], { docs: "folder-docs" });
+      expect(icon(path, excluded)).toBe(themed("folder"));
+    },
+  );
 
-  it("keeps the role icon of a module the theme lists but does not name", () => {
+  it.each(ROLE_FOLDERS)(
+    "%s: the role icon when the name is unknown and the theme overrides the role",
+    (_label, path, excluded, role) => {
+      useTheme([role], { docs: "folder-docs" }, { [role]: "custom-role" });
+      expect(icon(path, excluded)).toBe(role);
+    },
+  );
+
+  it("shows the theme's folder for a module the theme lists but does not name, unless it overrides the role", () => {
     const modules = new Map([["lib", "gradle"]] as const);
+    const moduleIcon = () =>
+      directoryIconName({ path: "/p/lib", root: "/p", roots: [], build: { modules, spring: false } });
     useTheme(["gradle-module"]);
-    expect(directoryIconName({ path: "/p/lib", root: "/p", roots: [], build: { modules, spring: false } })).toBe(
-      "gradle-module",
-    );
+    expect(moduleIcon()).toBe(themed("folder"));
+    useTheme(["gradle-module"], NAMES, { "gradle-module": "custom-role" });
+    expect(moduleIcon()).toBe("gradle-module");
   });
 
   it("names a build root with its project icon only when the theme lists it", () => {
