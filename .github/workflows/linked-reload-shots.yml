@@ -58,6 +58,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build the app (debug, embedded frontend)
         run: pnpm tauri build --debug --no-bundle
+      - name: Check the linked theme with the plugin CLI
+        continue-on-error: true
+        run: |
+          cargo build -p ide-host --bin openidea-plugin
+          ./target/debug/openidea-plugin check plugins/official/harbor-night || true
       - name: Prepare a profile with a linked theme
         run: |
           set -euo pipefail
@@ -136,6 +141,8 @@ jobs:
           import -window root shots/diag-settings.png
           xdotool mousemove 286 406 click 1; sleep 5
           import -window root shots/diag-plugins.png
+          xdotool mousemove 665 144 click 1; sleep 4
+          import -window root shots/diag-installed.png
           kill "$app" 2>/dev/null || true
           sleep 2
           grep -i 'plugin\|theme\|reload\|link' shots/app-${{ matrix.label }}.log | tail -40 || true
