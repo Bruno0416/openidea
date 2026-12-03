@@ -91,6 +91,17 @@ jobs:
           Xvfb :99 -screen 0 1400x900x24 >/dev/null 2>&1 &
           export DISPLAY=:99
           sleep 2
+          # A debug build keeps its data under ai.l0ng.openidea.dev.w<hash of the checkout>: start it
+          # once to learn the name, then move the prepared profile there.
+          ./target/debug/openidea > shots/first-run.log 2>&1 &
+          first=$!
+          sleep 20
+          kill "$first" 2>/dev/null; sleep 2; kill -9 "$first" 2>/dev/null || true
+          id=$(basename "$(ls -d "$XDG_DATA_HOME"/ai.l0ng.openidea.dev.* | head -1)")
+          echo "profile identifier: $id"
+          mkdir -p "$XDG_CONFIG_HOME/$id" "$XDG_DATA_HOME/$id/plugins"
+          cp "$XDG_CONFIG_HOME/ai.l0ng.openidea/settings.toml" "$XDG_CONFIG_HOME/$id/settings.toml"
+          cp "$XDG_DATA_HOME/ai.l0ng.openidea/plugins/links.json" "$XDG_DATA_HOME/$id/plugins/links.json"
           dbus-launch --exit-with-session ./target/debug/openidea > shots/app-${{ matrix.label }}.log 2>&1 &
           app=$!
           # Let the window open, the plugins load and the theme apply.
