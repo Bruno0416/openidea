@@ -1,0 +1,122 @@
+# Before/after screenshots for "reload linked plugins when their files change".
+# Builds the desktop app at upstream main (before) and at the PR branch (after), starts it
+# under Xvfb with a linked copy of the Harbor Night sample theme selected, rewrites the
+# theme's colours on disk while the app runs, and captures the window before and after.
+name: Linked reload screenshots
+
+on:
+  push:
+    branches: [ci/linked-reload-shots]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    name: Shots (${{ matrix.label }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: before
+            repo: l0ng-ai/openidea
+            ref: 69374c886890df90510e5e559b865cf977a890c9
+          - label: after
+            repo: Bruno0416/openidea
+            ref: feat/plugins-reload-linked-on-change
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: ${{ matrix.repo }}
+          ref: ${{ matrix.ref }}
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+        with: { version: 11 }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: shots-${{ matrix.label }}
+          cache-on-failure: true
+      - name: Linux deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev patchelf xvfb imagemagick x11-utils dbus-x11
+      - run: pnpm install --frozen-lockfile
+      - name: Build the app (debug, embedded frontend)
+        run: pnpm tauri build --debug --no-bundle
+      - name: Prepare a profile with a linked theme
+        run: |
+          set -euo pipefail
+          home="$RUNNER_TEMP/home"
+          linked="$RUNNER_TEMP/linked/harbor-night"
+          mkdir -p "$home/.config/ai.l0ng.openidea" "$home/.local/share/ai.l0ng.openidea/plugins" "$(dirname "$linked")"
+          cp -r plugins/official/harbor-night "$linked"
+          # Its own ID, so nothing else can provide it.
+          sed -i 's/^id = "openidea.harbor-night"/id = "example.linked-harbor"/; s/^name = "Harbor Night"/name = "Linked Harbor"/' "$linked/plugin.toml"
+          printf '{"paths":["%s"]}\n' "$linked" > "$home/.local/share/ai.l0ng.openidea/plugins/links.json"
+          version=$(node -p "require('./package.json').version")
+          cat > "$home/.config/ai.l0ng.openidea/settings.toml" <<EOF
+          [appearance]
+          locale = "en"
+          syncWithOs = false
+          theme = "plugin:example.linked-harbor/harbor-night"
+
+          [general]
+          lastRunVersion = "${version%%-*}"
+          confirmExit = false
+          EOF
+          echo "HOME_DIR=$home" >> "$GITHUB_ENV"
+          echo "LINKED=$linked" >> "$GITHUB_ENV"
+      - name: Run, edit the linked theme, capture
+        run: |
+          set -uo pipefail
+          mkdir -p shots
+          export HOME="$HOME_DIR" XDG_CONFIG_HOME="$HOME_DIR/.config" XDG_DATA_HOME="$HOME_DIR/.local/share" \
+            XDG_CACHE_HOME="$HOME_DIR/.cache" WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1 \
+            NO_AT_BRIDGE=1 RUST_LOG=info
+          Xvfb :99 -screen 0 1400x900x24 >/dev/null 2>&1 &
+          export DISPLAY=:99
+          sleep 2
+          dbus-launch --exit-with-session ./target/debug/openidea > shots/app-${{ matrix.label }}.log 2>&1 &
+          app=$!
+          # Let the window open, the plugins load and the theme apply.
+          sleep 60
+          xwininfo -root -tree | grep -i openidea || true
+          import -window root shots/${{ matrix.label }}-1-start.png
+          # What a palette generator does: rewrite the theme file (temp file + rename).
+          sed -i \
+            -e 's/"--bg-app": "#14171c"/"--bg-app": "#2a0d2e"/' \
+            -e 's/"--bg-elev": "#1b2027"/"--bg-elev": "#3a1240"/' \
+            -e 's/"--bg-popup": "#1f252e"/"--bg-popup": "#4a1d52"/' \
+            -e 's/"--bg-input": "#14171c"/"--bg-input": "#2a0d2e"/' \
+            -e 's/"--border": "#1f252e"/"--border": "#4a1d52"/' \
+            -e 's/"--accent": "#2b9e93"/"--accent": "#ff3b3b"/' \
+            -e 's/"--link": "#5cc8bd"/"--link": "#ffd000"/' \
+            "$LINKED/themes/harbor-night.theme.json"
+          date -u +%T.%3N > shots/edit-time.txt
+          sleep 3
+          import -window root shots/${{ matrix.label }}-2-three-seconds-after-edit.png
+          sleep 12
+          import -window root shots/${{ matrix.label }}-3-fifteen-seconds-after-edit.png
+          kill "$app" 2>/dev/null || true
+          sleep 2
+          grep -i 'plugin\|theme\|reload\|link' shots/app-${{ matrix.label }}.log | tail -40 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.label }}
+          path: shots/
