@@ -118,15 +118,8 @@ jobs:
           xwininfo -root -tree > shots/windows.txt 2>&1 || true
           import -window root shots/${{ matrix.label }}-1-start.png
           # What a palette generator does: rewrite the theme file (temp file + rename).
-          sed -i \
-            -e 's/"--bg-app": "#14171c"/"--bg-app": "#2a0d2e"/' \
-            -e 's/"--bg-elev": "#1b2027"/"--bg-elev": "#3a1240"/' \
-            -e 's/"--bg-popup": "#1f252e"/"--bg-popup": "#4a1d52"/' \
-            -e 's/"--bg-input": "#14171c"/"--bg-input": "#2a0d2e"/' \
-            -e 's/"--border": "#1f252e"/"--border": "#4a1d52"/' \
-            -e 's/"--accent": "#2b9e93"/"--accent": "#ff3b3b"/' \
-            -e 's/"--link": "#5cc8bd"/"--link": "#ffd000"/' \
-            "$LINKED/themes/harbor-night.theme.json"
+          sed -i -e 's/#14171c/#2a0d2e/g' -e 's/#1f252e/#4a1d52/g' -e 's/#1b2027/#3a1240/g' -e 's/#2b9e93/#ff3b3b/g' \
+            "$LINKED/themes/harbor-night.theme.json" "$LINKED/themes/harbor-night.scheme.json"
           date -u +%T.%3N > shots/edit-time.txt
           sleep 3
           import -window root shots/${{ matrix.label }}-2-three-seconds-after-edit.png
