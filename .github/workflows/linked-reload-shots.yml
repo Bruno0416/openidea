@@ -134,6 +134,8 @@ jobs:
           xdotool search --name demo windowactivate --sync 2>/dev/null || true
           xdotool key ctrl+alt+s; sleep 6
           import -window root shots/diag-settings.png
+          xdotool mousemove 286 406 click 1; sleep 5
+          import -window root shots/diag-plugins.png
           kill "$app" 2>/dev/null || true
           sleep 2
           grep -i 'plugin\|theme\|reload\|link' shots/app-${{ matrix.label }}.log | tail -40 || true
