@@ -58,11 +58,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build the app (debug, embedded frontend)
         run: pnpm tauri build --debug --no-bundle
-      - name: Check the linked theme with the plugin CLI
-        continue-on-error: true
-        run: |
-          cargo build -p ide-host --bin openidea-plugin
-          ./target/debug/openidea-plugin check plugins/official/harbor-night || true
       - name: Prepare a profile with a linked theme
         run: |
           set -euo pipefail
@@ -114,6 +109,8 @@ jobs:
           cp "$XDG_CONFIG_HOME/ai.l0ng.openidea/settings.toml" "$XDG_CONFIG_HOME/$id/settings.toml"
           cp "$XDG_DATA_HOME/ai.l0ng.openidea/plugins/links.json" "$XDG_DATA_HOME/$id/plugins/links.json"
           printf '{"projects":["%s"],"locations":[],"restricted":[]}\n' "$DEMO" > "$XDG_DATA_HOME/$id/project-trust.json"
+          # Allowed once, as Settings › Plugins › Review Permissions… does (linked plugins are granted by path).
+          printf '{"format":1,"migrated":true,"grants":[[{"kind":"path","value":"%s"},{"pluginId":"example.linked-harbor","version":"0.1.0","packageHash":"","confirmed":true,"granted":[],"netHosts":[],"settingHosts":{},"declined":[],"binaries":{},"projectBinaries":{},"programChoices":{},"askOnUse":false}]]}\n' "$LINKED" > "$XDG_DATA_HOME/$id/plugins/grants.json"
           dbus-launch --exit-with-session ./target/debug/openidea "$DEMO" > shots/app-${{ matrix.label }}.log 2>&1 &
           app=$!
           # Let the window open, the plugins load and the theme apply.
